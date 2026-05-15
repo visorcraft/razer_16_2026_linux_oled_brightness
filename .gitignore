@@ -1,0 +1,8 @@
+# Generated EDID firmware (build with build-oled-hdr-edid.py from your panel)
+*.bin
+oled-hdr.bin
+
+# Editor / OS cruft
+*.swp
+.DS_Store
+__pycache__/
