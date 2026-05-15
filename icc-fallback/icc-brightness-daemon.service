@@ -1,0 +1,15 @@
+[Unit]
+Description=ICC brightness daemon — applies dimming ICC profile to OLED panel via kscreen-doctor in response to KDE brightness changes
+PartOf=graphical-session.target
+After=graphical-session.target plasma-plasmashell.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/icc-brightness-daemon
+Restart=on-failure
+RestartSec=5
+# allow time at startup for KDE PowerDevil DBus to come up
+TimeoutStartSec=60
+
+[Install]
+WantedBy=graphical-session.target

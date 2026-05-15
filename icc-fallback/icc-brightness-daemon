@@ -1,0 +1,86 @@
+#!/bin/bash
+# ICC brightness daemon — workaround for OLED panels where the kernel/KWin
+# don't recognize HDR (and so KWin's native software brightness path
+# stays disabled).
+#
+# Watches KDE PowerDevil's brightness DBus signal and applies a matching
+# pre-generated dimming ICC profile to the panel via kscreen-doctor.
+# KWin's color management pipeline takes the ICC profile and scales pixel
+# values accordingly, simulating brightness reduction.
+#
+# Prerequisites:
+#   - icc-brightness-gen binary in PATH (build from
+#     https://github.com/mihirwagle/icc-brightness-kde — only the C
+#     binary, NOT `make install` which deploys a colord autostart that
+#     doesn't work on Wayland/KWin).
+#   - Pre-generated ICC profiles in $ICC_DIR (use the snippet below).
+#
+# Generate profiles once (do this before enabling the service):
+#
+#     mkdir -p ~/.cache/icc-brightness
+#     for pct in 1 2 3 4 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100; do
+#         icc-brightness-gen ~/.cache/icc-brightness/${pct}.icc $pct 100
+#     done
+#
+# Adjust OUTPUT below if your panel's connector isn't named eDP-1.
+
+set -u
+ICC_DIR="$HOME/.cache/icc-brightness"
+OUTPUT="eDP-1"
+DBUS_DEST="org.kde.Solid.PowerManagement"
+DBUS_PATH="/org/kde/Solid/PowerManagement/Actions/BrightnessControl"
+
+current_pct=""
+
+apply() {
+    local raw=$1 max=$2
+    [ "$max" -le 0 ] && return
+    local pct=$(( raw * 100 / max ))
+    # Below 5%: use exact integer step 1..4 so slider 0% → ICC 1%.
+    # At 5% and above: round to nearest 5 to keep the cache file count down.
+    if [ "$pct" -ge 5 ]; then
+        pct=$(( (pct + 2) / 5 * 5 ))
+    fi
+    [ "$pct" -lt 1 ]   && pct=1
+    [ "$pct" -gt 100 ] && pct=100
+    [ "$pct" = "$current_pct" ] && return
+    if [ "$pct" -ge 100 ]; then
+        # At max, clear ICC entirely — going through KWin's color pipeline
+        # at all costs a few percent of peak brightness vs raw sRGB output.
+        /usr/bin/kscreen-doctor "output.${OUTPUT}.iccprofile." >/dev/null 2>&1 || return
+    else
+        local icc="$ICC_DIR/${pct}.icc"
+        [ -f "$icc" ] || return
+        /usr/bin/kscreen-doctor "output.${OUTPUT}.iccprofile.${icc}" >/dev/null 2>&1 || return
+    fi
+    current_pct="$pct"
+}
+
+initial_apply() {
+    local b m
+    b=$(qdbus6 "$DBUS_DEST" "$DBUS_PATH" brightness 2>/dev/null) || return
+    m=$(qdbus6 "$DBUS_DEST" "$DBUS_PATH" brightnessMax 2>/dev/null) || return
+    apply "$b" "$m"
+}
+
+# Wait for KWin / PowerDevil to be up before binding the signal listener.
+for _ in $(seq 1 30); do
+    if qdbus6 "$DBUS_DEST" "$DBUS_PATH" brightness >/dev/null 2>&1; then break; fi
+    sleep 1
+done
+
+initial_apply
+
+# Subscribe to brightnessChanged. gdbus monitor emits one line per signal.
+gdbus monitor --session --dest "$DBUS_DEST" --object-path "$DBUS_PATH" 2>/dev/null \
+| while IFS= read -r line; do
+    case "$line" in
+        *brightnessChanged*)
+            # Extract the int from "(N,)" — N is the new brightness raw value.
+            raw=$(printf '%s' "$line" | grep -oE '\([0-9]+,?\)' | head -1 | tr -d '(),')
+            [ -n "$raw" ] || continue
+            m=$(qdbus6 "$DBUS_DEST" "$DBUS_PATH" brightnessMax 2>/dev/null)
+            apply "$raw" "$m"
+            ;;
+    esac
+done
