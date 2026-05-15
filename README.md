@@ -1,4 +1,4 @@
-# Razer Blade 16 (2026) — OLED brightness + HDR on Linux
+# Razer Blade 16 (2026) - OLED brightness + HDR on Linux
 
 Working setup for native brightness control AND full HDR (1107 nits peak) on
 the Samsung **ATNA60HU06-0** 16" 240Hz OLED panel that ships in the
@@ -18,7 +18,7 @@ This was tested on:
 
 It will likely work on any distro using a recent kernel + KDE Plasma 6.6+ and
 the same panel. AMD Ryzen variants of the Razer Blade 16 (2025/2026) likely
-have the same panel and should benefit identically — kernel parameter form
+have the same panel and should benefit identically - kernel parameter form
 is independent of GPU vendor.
 
 ---
@@ -37,14 +37,14 @@ is independent of GPU vendor.
 
 ## Root cause
 
-This is an **OLED panel** — there is literally no LED backlight to control.
+This is an **OLED panel** - there is literally no LED backlight to control.
 "Dimming" on OLED has to be done by scaling pixel intensity in the
 compositor.
 
 KWin (Plasma 6.6) supports software pixel-level brightness on OLED
 (`allowSdrSoftwareBrightness`), but *gates it* on the connector being
 HDR-capable. KWin checks for HDR-capable by looking at the kernel's parsed
-EDID — specifically the **CTA-861 HDR Static Metadata Block** + a
+EDID - specifically the **CTA-861 HDR Static Metadata Block** + a
 **CTA-861 Colorimetry Data Block**.
 
 Samsung put both pieces of information in the panel's EDID, but in a
@@ -176,7 +176,7 @@ sudo dmesg | grep -i 'edid'
 ```
 
 You should NOT see `Requesting EDID firmware ... failed (err=-2)`. If you
-do, the firmware file isn't in the initramfs — repeat step 3.
+do, the firmware file isn't in the initramfs - repeat step 3.
 
 ```sh
 kscreen-doctor --outputs | grep -E 'HDR|Wide Color|Peak|SDR|Color resolution'
@@ -191,7 +191,7 @@ HDR: enabled  (or "disabled", which means capable but currently off)
 Wide Color Gamut: enabled (or disabled)
 ```
 
-If HDR shows `disabled` (not `incapable`), KWin recognized the panel —
+If HDR shows `disabled` (not `incapable`), KWin recognized the panel -
 enable HDR + WCG with:
 
 ```sh
@@ -216,7 +216,7 @@ kscreen-doctor output.eDP-1.sdr-brightness.1100
 
 This panel happily takes 1100 even though `kscreen-doctor` documents the
 range as 100..1000. **Caveat: don't camp at >900 nits sustained on
-always-bright UI elements** — OLED burn-in risk. Daily-use slider position
+always-bright UI elements** - OLED burn-in risk. Daily-use slider position
 of ~25% of a 1100-nit reference (= ~275 nits) is comfortable indoors.
 
 ---
@@ -244,14 +244,14 @@ re-check that your initramfs builder still includes the firmware file
 
 ## NVIDIA driver state (verified working)
 
-For the dGPU half of the hybrid setup — confirmed healthy on 2026-05-11:
+For the dGPU half of the hybrid setup - confirmed healthy on 2026-05-11:
 
 - **Driver:** 595.71.05 (open kernel modules via `linux-cachyos-nvidia-open`)
 - **GPU:** RTX 5080 Mobile at PCI `01:00.0`, `nvidia` kernel driver bound,
   16 GB VRAM, idle ~33 °C / 19 W
 - **Modules loaded:** `nvidia`, `nvidia_drm`, `nvidia_modeset`, `nvidia_uvm`,
   `nvidia_wmi_ec_backlight`
-- **PRIME render offload:** working — default rendering stays on the Intel
+- **PRIME render offload:** working - default rendering stays on the Intel
   Panther Lake iGPU (`xe` driver); `prime-run <app>` (or
   `__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia <app>`)
   routes GL to the RTX 5080, confirmed via `glxinfo` reporting
@@ -267,7 +267,7 @@ prime-run glxinfo | grep -i 'OpenGL renderer'   # offload reaches the dGPU
 ```
 
 The `nvidia_wmi_ec_backlight` module loads on this laptop but does **not**
-actually drive panel brightness — see the OLED note above; the panel has no
+actually drive panel brightness - see the OLED note above; the panel has no
 backlight to control.
 
 ---
@@ -307,24 +307,24 @@ Plasma 6 even when HDR remains off. See `icc-fallback/README.md`.
 
 ## How this was figured out
 
-Long version is in the linked sources — short version:
+Long version is in the linked sources - short version:
 
 1. Initially looked like a "wrong backlight device" issue (the laptop has
-   four phantom `/sys/class/backlight/*` entries — `intel_backlight`,
-   `nvidia_0`, `nvidia_wmi_ec_backlight`, `acpi_video*` — and they all
+   four phantom `/sys/class/backlight/*` entries - `intel_backlight`,
+   `nvidia_0`, `nvidia_wmi_ec_backlight`, `acpi_video*` - and they all
    accept writes silently). Wasted time trying every standard kernel
    parameter (`acpi_backlight=video|native|vendor|nvidia_wmi_ec`,
    `xe.enable_dpcd_backlight=0`).
 2. The Arch Wiki [Backlight](https://wiki.archlinux.org/title/Backlight)
    page has a single sentence note: "OLED screens have no backlight." That
-   was the unlock — the *entire* sysfs backlight subsystem is irrelevant on
+   was the unlock - the *entire* sysfs backlight subsystem is irrelevant on
    this panel. Dimming has to come from the compositor.
 3. Built an ICC-profile-based daemon as a workaround that dimmed via KWin's
    color management pipeline. Worked, but capped at SDR ~400 nits and felt
    like a kludge.
 4. Investigated WHY KWin reported `HDR: incapable` despite the panel being
    spec'd as ~1100 nits HDR. `edid-decode` showed the kernel was reading
-   the panel's EDID fine — the HDR/colorimetry data was simply in a
+   the panel's EDID fine - the HDR/colorimetry data was simply in a
    DisplayID v2.0 Extension Block that the kernel's CTA-861 HDR parser
    doesn't look at.
 5. Built a custom EDID firmware overlay re-encoding the same data into a
@@ -339,15 +339,11 @@ Long version is in the linked sources — short version:
 
 - [`mihirwagle/icc-brightness-kde`](https://github.com/mihirwagle/icc-brightness-kde):
   the upstream ICC profile generator used by the fallback daemon.
-- KWin merge request [`plasma/kwin!267`](https://invent.kde.org/plasma/kwin/-/merge_requests/267)
-  ("linear brightness for OLED display users") — when this lands upstream,
-  some of this song-and-dance becomes unnecessary, but the EDID overlay is
-  still needed for HDR mode itself.
 - Arch Wiki: [Backlight](https://wiki.archlinux.org/title/Backlight),
   [Razer Blade](https://wiki.archlinux.org/title/Razer_Blade).
 - CachyOS forum: [Black screen at login + missing backlight on Razer Blade 16
   (Strix Point)](https://discuss.cachyos.org/t/black-screen-at-login-hybrid-mode-and-missing-backlight-control-on-razer-blade-16-ryzen-ai-9-365-strix-point/20330)
-  — same EDID issue, AMD variant.
+  - same EDID issue, AMD variant.
 - ArchBBS: [Legion S7 15ACH6 panel brightness does not change](https://bbs.archlinux.org/viewtopic.php?id=310617)
   and [related thread](https://bbs.archlinux.org/viewtopic.php?pid=2211875)
   for confirmation that `acpi_backlight=nvidia_wmi_ec` is *not* the answer
