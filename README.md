@@ -23,6 +23,84 @@ is independent of GPU vendor.
 
 ---
 
+## ⚠️ Important caveat: cap the panel to 120Hz on Intel Xe (Panther Lake)
+
+**Symptom:** at the panel's native 240Hz under KWin Wayland, the Intel `xe`
+driver cannot retire KMS atomic commits fast enough. KWin floods the journal
+with `atomic commit failed: Device or resource busy` (~8–13/min), the kernel
+periodically logs:
+
+```
+xe 0000:00:02.0: [drm:drm_atomic_helper_setup_commit] [PLANE:64:plane 2A] busy with a previous commit
+```
+
+and after enough accumulated EBUSY pressure the GPU engine resets:
+
+```
+xe 0000:00:02.0: [drm] Tile0: GT0: Engine reset: engine_class=rcs, ... in kwin_wayland
+xe 0000:00:02.0: [drm] Xe device coredump has been created
+```
+
+The display "glitches" from that point and the system hard-freezes within
+~10–60 minutes. Reproduced reliably on Razer Blade 16 (2026, RZ09-0581) with
+kernels `linux-cachyos` 7.0.8 and `linux-cachyos-rc` 7.1.0-rc3 — same rate on
+both, so this is **not RC-specific**.
+
+**Diagnosis:** the xe driver's per-commit latency exceeds the 4.17 ms 240Hz
+vsync interval but fits within the 8.33 ms 120Hz interval. It's a driver
+throughput ceiling specific to Panther Lake-era xe code, not a feature/EDID
+issue — HDR, Wide Color Gamut, EDID overlay, and the brightness slider are
+all innocent and can stay enabled.
+
+**Fix:** add and select a custom 120Hz mode. The panel's EDID exposes only
+240Hz and 60Hz natively (no 120Hz), but the panel itself accepts a 120Hz
+timing fine.
+
+```sh
+# add custom 2560x1600@120Hz mode (CVT reduced blanking)
+kscreen-doctor output.eDP-1.addCustomMode.2560.1600.120000.reduced
+
+# list modes to find the new index — it gets appended at the end
+kscreen-doctor --outputs
+
+# select it (replace 23 with whatever index the previous command shows)
+kscreen-doctor output.eDP-1.mode.23
+```
+
+KWin persists this in `~/.config/kwinoutputconfig.json` as
+`mode.refreshRate: 119963`. Survives reboot.
+
+**Why 60Hz didn't work either:** counter-intuitively, the panel's native 60Hz
+mode also produces atomic-commit failures at roughly the same rate as 240Hz.
+Best guess is that KWin renders animations / cursor / plane updates at a
+logical rate that happens to align cleanly with 120Hz but not 60Hz on this
+panel. The 120Hz custom mode is the only setting that drops failures to ~0.
+
+**Verify:**
+```sh
+journalctl --since "5 minutes ago" --no-pager | grep -c "atomic commit failed: Device or resource busy"
+# 0–2 in 5 min = fine. Sustained ≥5/min = throughput is racing again.
+```
+
+To capture the kernel-side fingerprint yourself:
+```sh
+sudo sh -c 'echo 0x1e > /sys/module/drm/parameters/debug'
+# reproduce; watch journalctl for "busy with a previous commit"
+sudo sh -c 'echo 0 > /sys/module/drm/parameters/debug'
+```
+
+This caveat is independent of the EDID overlay below — you'll hit it whether
+or not you apply the brightness/HDR fix, as long as you're on Panther Lake +
+xe + KWin Wayland at 240Hz. The EDID overlay is purely additive metadata; it
+doesn't affect commit-path performance.
+
+**Status:** filed as a `xe`-driver throughput limitation. May be resolved by
+newer kernels — worth re-testing 240Hz every few minor kernel bumps. Tracking
+commits touching `drm_atomic_helper`, fence retirement, or plane completion
+in the xe driver subdirectory.
+
+---
+
 ## Symptoms before the fix
 
 - Brightness slider in System Settings does nothing.
