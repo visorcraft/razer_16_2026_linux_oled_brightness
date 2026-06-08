@@ -1,4 +1,24 @@
-# Razer Blade 16 (2026) - OLED brightness + HDR on Linux
+<h1 align="center">🔆 Razer Blade 16 (2026) — OLED brightness + HDR on Linux</h1>
+
+<p align="center">
+  <b>Native brightness control and full HDR (1107 nits) for the Razer Blade 16 (2026) OLED on Linux.</b>
+  <br />
+  A custom EDID firmware overlay re-encodes the panel's HDR/colorimetry data into the CTA-861 block the kernel actually reads — no daemon, no ICC workaround, no patches.
+  <br />
+  KDE Plasma 6 · Wayland · Intel Xe + NVIDIA · Samsung ATNA60HU06-0
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/platform-Linux-1f6feb?logo=linux&logoColor=white" alt="Platform: Linux" />
+  <img src="https://img.shields.io/badge/desktop-KDE%20Plasma%206%20%C2%B7%20Wayland-1d99f3?logo=kde&logoColor=white" alt="KDE Plasma 6 / Wayland" />
+  <img src="https://img.shields.io/badge/hardware-Razer%20Blade%2016%20(2026)-44d62c" alt="Razer Blade 16 (2026)" />
+  <img src="https://img.shields.io/badge/panel-Samsung%20ATNA60HU06%20OLED-ff8c00" alt="Samsung ATNA60HU06 OLED" />
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT" />
+</p>
+
+---
+
+## Overview
 
 Working setup for native brightness control AND full HDR (1107 nits peak) on
 the Samsung **ATNA60HU06-0** 16" 240Hz OLED panel that ships in the
@@ -23,7 +43,7 @@ is independent of GPU vendor.
 
 ---
 
-## ⚠️ Important caveat: cap the panel to 120Hz on Intel Xe (Panther Lake)
+## Important caveat: cap the panel to 120Hz on Intel Xe (Panther Lake)
 
 **Symptom:** at the panel's native 240Hz under KWin Wayland, the Intel `xe`
 driver cannot retire KMS atomic commits fast enough. KWin floods the journal
@@ -44,7 +64,9 @@ xe 0000:00:02.0: [drm] Xe device coredump has been created
 The display "glitches" from that point and the system hard-freezes within
 ~10–60 minutes. Reproduced reliably on Razer Blade 16 (2026, RZ09-0581) with
 kernels `linux-cachyos` 7.0.8 and `linux-cachyos-rc` 7.1.0-rc3 — same rate on
-both, so this is **not RC-specific**.
+both, so this is **not RC-specific**. The 120Hz fix below also works
+identically on both kernels (verified by A/B-testing each rate on each
+kernel).
 
 **Diagnosis:** the xe driver's per-commit latency exceeds the 4.17 ms 240Hz
 vsync interval but fits within the 8.33 ms 120Hz interval. It's a driver
@@ -99,6 +121,41 @@ newer kernels — worth re-testing 240Hz every few minor kernel bumps. Tracking
 commits touching `drm_atomic_helper`, fence retirement, or plane completion
 in the xe driver subdirectory.
 
+### Residual failures even at 120Hz: `intel_lpmd`
+
+If you have `intel_lpmd` (Intel Low Power Mode Daemon) installed and active —
+default on CachyOS and several other distros for Panther Lake — you'll still
+see ~0.5 atomic-commit-failed events per minute even after the 120Hz fix. The
+events correlate 1:1 with `intel_lpmd` workload-type transitions:
+
+```
+intel_lpmd[...]: [ Enter] [   AUTO] [ UTIL_IDLE_BURSTY ]: WLT [ 3] CPUMASK [8] ...
+kwin_wayland[...]: atomic commit failed: Device or resource busy
+```
+
+`intel_lpmd` dynamically gates CPU clusters (P-cores vs E-cores vs LPE-cores)
+based on detected workload. Each transition causes a brief iGPU clock stall,
+during which KWin's next atomic commit lands while a previous one is still
+pending → single EBUSY → recovered on the next vsync.
+
+These residual failures are **harmless** — single-event, self-recovering,
+never accumulate fence pressure. They don't lead to engine resets. But to
+eliminate them entirely (cosmetic log silence + a tiny iGPU clock-stability
+gain) you can either:
+
+```sh
+# Quick test — stop it for the current session:
+sudo systemctl stop intel_lpmd.service
+
+# Permanent — disable so it doesn't start at boot:
+sudo systemctl disable --now intel_lpmd.service
+```
+
+Tradeoff: `intel_lpmd` does provide measurable battery savings under light
+workloads. A reasonable middle ground is to keep it enabled but stop/start
+it automatically based on AC/battery state via a small udev-driven systemd
+service.
+
 ---
 
 ## Symptoms before the fix
@@ -112,6 +169,8 @@ in the xe driver subdirectory.
   `Wide Color Gamut: incapable`.
 - Setting `kscreen-doctor output.eDP-1.brightness.N` stores the value but
   doesn't change the panel.
+
+---
 
 ## Root cause
 
@@ -427,3 +486,11 @@ Long version is in the linked sources - short version:
   for confirmation that `acpi_backlight=nvidia_wmi_ec` is *not* the answer
   for OLED Razer Blades (it's a different fix for LCD Lenovo Legions where
   the WMI EC actually drives a backlight).
+
+---
+
+## License
+
+Licensed under the **MIT License** — see [`LICENSE`](LICENSE) for the full text.
+
+© 2026 VisorCraft LLC. Provided as-is, **without warranty of any kind**. The EDID overlay, kernel command-line parameters, and `sysfs` / `systemctl` commands here modify low-level display and boot configuration — use them at your own risk.
