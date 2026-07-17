@@ -3,9 +3,30 @@
 set -eu
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "$0")" && pwd)
+REPO_ARCHIVE=https://github.com/visorcraft/razer_16_2026_linux_oled_brightness/archive/refs/heads/master.tar.gz
 OUTPUT=eDP-1
 UNIT_NAME=razer-oled-quick-fix.service
 UNIT="$HOME/.config/systemd/user/$UNIT_NAME"
+
+if [ ! -f "$SCRIPT_DIR/build-oled-hdr-edid.py" ] ||
+    [ ! -f "$SCRIPT_DIR/install-120hz-mode.sh" ]; then
+    for command in curl tar; do
+        command -v "$command" >/dev/null 2>&1 || {
+            echo "error: $command not found" >&2
+            exit 1
+        }
+    done
+
+    INSTALL_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/razer-oled-fix"
+    mkdir -p "$INSTALL_DIR"
+    (
+        archive=$(mktemp)
+        trap 'rm -f "$archive"' EXIT HUP INT TERM
+        curl -fsSL "$REPO_ARCHIVE" -o "$archive"
+        tar -xzf "$archive" --strip-components=1 -C "$INSTALL_DIR"
+    )
+    exec "$INSTALL_DIR/quick-fix.sh" "$@"
+fi
 
 finish() {
     "$SCRIPT_DIR/install-120hz-mode.sh" "$OUTPUT"

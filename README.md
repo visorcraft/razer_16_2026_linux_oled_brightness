@@ -20,10 +20,10 @@
 
 ## Quick Fix
 
-Run this once from the repository root:
+Run this single command:
 
-```sh
-./quick-fix.sh
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/visorcraft/razer_16_2026_linux_oled_brightness/master/quick-fix.sh)
 ```
 
 This targets the CachyOS + Limine setup documented here.
