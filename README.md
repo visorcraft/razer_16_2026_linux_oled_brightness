@@ -1,9 +1,9 @@
-<h1 align="center">🔆 Razer Blade 16 (2026) — OLED brightness + HDR on Linux</h1>
+<h1 align="center">🔆 Razer Blade 16 (2026)<br />OLED brightness + HDR on Linux</h1>
 
 <p align="center">
   <b>Native brightness control and full HDR (1107 nits) for the Razer Blade 16 (2026) OLED on Linux.</b>
   <br />
-  A custom EDID firmware overlay re-encodes the panel's HDR/colorimetry data into the CTA-861 block the kernel actually reads — no daemon, no ICC workaround, no patches.
+  A custom EDID firmware overlay re-encodes the panel's HDR/colorimetry data into the CTA-861 block the kernel actually reads - no daemon, no ICC workaround, no patches.
   <br />
   KDE Plasma 6 · Wayland · Intel Xe + NVIDIA · Samsung ATNA60HU06-0
 </p>
@@ -63,7 +63,7 @@ xe 0000:00:02.0: [drm] Xe device coredump has been created
 
 The display "glitches" from that point and the system hard-freezes within
 ~10–60 minutes. Reproduced reliably on Razer Blade 16 (2026, RZ09-0581) with
-kernels `linux-cachyos` 7.0.8 and `linux-cachyos-rc` 7.1.0-rc3 — same rate on
+kernels `linux-cachyos` 7.0.8 and `linux-cachyos-rc` 7.1.0-rc3 - same rate on
 both, so this is **not RC-specific**. The 120Hz fix below also works
 identically on both kernels (verified by A/B-testing each rate on each
 kernel).
@@ -71,7 +71,7 @@ kernel).
 **Diagnosis:** the xe driver's per-commit latency exceeds the 4.17 ms 240Hz
 vsync interval but fits within the 8.33 ms 120Hz interval. It's a driver
 throughput ceiling specific to Panther Lake-era xe code, not a feature/EDID
-issue — HDR, Wide Color Gamut, EDID overlay, and the brightness slider are
+issue - HDR, Wide Color Gamut, EDID overlay, and the brightness slider are
 all innocent and can stay enabled.
 
 **Fix:** add and select a custom 120Hz mode. The panel's EDID exposes only
@@ -82,12 +82,21 @@ timing fine.
 # add custom 2560x1600@120Hz mode (CVT reduced blanking)
 kscreen-doctor output.eDP-1.addCustomMode.2560.1600.120000.reduced
 
-# list modes to find the new index — it gets appended at the end
+# list modes to find the new index - it gets appended at the end
 kscreen-doctor --outputs
 
 # select it (replace 23 with whatever index the previous command shows)
 kscreen-doctor output.eDP-1.mode.23
 ```
+
+Or run the idempotent installer from this repository:
+
+```sh
+./install-120hz-mode.sh
+```
+
+Pass a different connector name as the first argument if needed. The script
+adds the custom mode only when missing, then selects it.
 
 KWin persists this in `~/.config/kwinoutputconfig.json` as
 `mode.refreshRate: 119963`. Survives reboot.
@@ -111,20 +120,20 @@ sudo sh -c 'echo 0x1e > /sys/module/drm/parameters/debug'
 sudo sh -c 'echo 0 > /sys/module/drm/parameters/debug'
 ```
 
-This caveat is independent of the EDID overlay below — you'll hit it whether
+This caveat is independent of the EDID overlay below - you'll hit it whether
 or not you apply the brightness/HDR fix, as long as you're on Panther Lake +
 xe + KWin Wayland at 240Hz. The EDID overlay is purely additive metadata; it
 doesn't affect commit-path performance.
 
 **Status:** filed as a `xe`-driver throughput limitation. May be resolved by
-newer kernels — worth re-testing 240Hz every few minor kernel bumps. Tracking
+newer kernels - worth re-testing 240Hz every few minor kernel bumps. Tracking
 commits touching `drm_atomic_helper`, fence retirement, or plane completion
 in the xe driver subdirectory.
 
 ### Residual failures even at 120Hz: `intel_lpmd`
 
-If you have `intel_lpmd` (Intel Low Power Mode Daemon) installed and active —
-default on CachyOS and several other distros for Panther Lake — you'll still
+If you have `intel_lpmd` (Intel Low Power Mode Daemon) installed and active -
+default on CachyOS and several other distros for Panther Lake - you'll still
 see ~0.5 atomic-commit-failed events per minute even after the 120Hz fix. The
 events correlate 1:1 with `intel_lpmd` workload-type transitions:
 
@@ -136,18 +145,18 @@ kwin_wayland[...]: atomic commit failed: Device or resource busy
 `intel_lpmd` dynamically gates CPU clusters (P-cores vs E-cores vs LPE-cores)
 based on detected workload. Each transition causes a brief iGPU clock stall,
 during which KWin's next atomic commit lands while a previous one is still
-pending → single EBUSY → recovered on the next vsync.
+pending -> single EBUSY -> recovered on the next vsync.
 
-These residual failures are **harmless** — single-event, self-recovering,
+These residual failures are **harmless** - single-event, self-recovering,
 never accumulate fence pressure. They don't lead to engine resets. But to
 eliminate them entirely (cosmetic log silence + a tiny iGPU clock-stability
 gain) you can either:
 
 ```sh
-# Quick test — stop it for the current session:
+# Quick test - stop it for the current session:
 sudo systemctl stop intel_lpmd.service
 
-# Permanent — disable so it doesn't start at boot:
+# Permanent - disable so it doesn't start at boot:
 sudo systemctl disable --now intel_lpmd.service
 ```
 
@@ -491,6 +500,6 @@ Long version is in the linked sources - short version:
 
 ## License
 
-Licensed under the **MIT License** — see [`LICENSE`](LICENSE) for the full text.
+Licensed under the **MIT License** - see [`LICENSE`](LICENSE) for the full text.
 
-© 2026 VisorCraft LLC. Provided as-is, **without warranty of any kind**. The EDID overlay, kernel command-line parameters, and `sysfs` / `systemctl` commands here modify low-level display and boot configuration — use them at your own risk.
+© 2026 VisorCraft LLC. Provided as-is, **without warranty of any kind**. The EDID overlay, kernel command-line parameters, and `sysfs` / `systemctl` commands here modify low-level display and boot configuration - use them at your own risk.
