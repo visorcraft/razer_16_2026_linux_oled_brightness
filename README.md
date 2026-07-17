@@ -18,6 +18,19 @@
 
 ---
 
+## Quick Fix
+
+Run this once from the repository root:
+
+```sh
+./quick-fix.sh
+```
+
+This targets the CachyOS + Limine setup documented here.
+
+It installs the EDID overlay, updates Limine and the initramfs, applies the
+120Hz mode, and finishes HDR, WCG, and OLED brightness setup after one reboot.
+
 ## Overview
 
 Working setup for native brightness control AND full HDR (1107 nits peak) on
